@@ -214,6 +214,13 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
     <h1>الإعدادات</h1>
 
     <div class="card">
+      <b>بداية الشهر</b>
+      <p class="mtxt" style="margin-top:4px">مرتبك بييجي يوم كام؟ الشهر هيتحسب من اليوم ده لحد اليوم اللي قبله في الشهر اللي بعده.</p>
+      <div class="addrow"><input id="startIn" type="number" inputmode="numeric" min="1" max="31" aria-label="يوم بداية الشهر"><button type="button" class="b-dark" id="startSave">حفظ</button></div>
+      <p class="mtxt" style="margin-top:8px" id="startNote"></p>
+    </div>
+
+    <div class="card">
       <b>الميزانية الشهرية لكل بند</b>
       <p class="mtxt" style="margin-top:4px">حطّي حد لكل بند، والتطبيق هينبّهك لما توصلي 80% منه ولما تعدّيه. سيبي الخانة فاضية لو مش عايزة حد.</p>
       <div id="budList"></div>
@@ -300,6 +307,16 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
   </div>
   <div class="err" id="err"></div>
 </form>
+<form class="sheet" id="startSheet" hidden aria-labelledby="stTitle">
+  <div class="grab"></div>
+  <div class="shead"><b id="stTitle">أهلاً بيكي في مصاريفي</b></div>
+  <p class="mtxt">مرتبك بييجي يوم كام في الشهر؟ هنحسب شهرك من اليوم ده لحد اليوم اللي قبله في الشهر اللي بعده.</p>
+  <label class="lb" for="stDay">يوم القبض</label>
+  <input id="stDay" type="number" inputmode="numeric" min="1" max="31" placeholder="مثلاً 24">
+  <p class="mtxt" style="margin-top:8px">لو مش بتقبضي في يوم ثابت، اكتبي 1 والشهر هيتحسب من أول الشهر لآخره. وتقدري تغيّريه بعدين من الإعدادات.</p>
+  <div class="sbtns"><button class="b-mint" type="submit">ابدئي</button></div>
+  <div class="err" id="stErr"></div>
+</form>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -312,17 +329,21 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => Math.round(n).toLocaleString("en-US") + " ج";
 const fmtK = n => n >= 10000 ? Math.round(n/1000) + "k" : n >= 1000 ? (n/1000).toFixed(1).replace(".0","") + "k" : String(Math.round(n));
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
-// The month runs from payday (day 24) to the day before the next payday.
+// The month runs from payday (startDay, chosen by the user) to the day before the next payday.
 // A month key "YYYY-MM" names the calendar month the pay month STARTS in:
-// "2026-11" = 24 Nov 2026 → 23 Dec 2026.
-const START_DAY = 24;
-const ym = d => { const k = d.slice(0,7); return +d.slice(8,10) >= START_DAY ? k : addM(k, -1); };
+// with startDay 24, "2026-11" = 24 Nov 2026 → 23 Dec 2026.
+// If payday is after the month's last day (e.g. 31 in February), the month starts on the last day.
+let startDay = 1;
+const dim = k => { const [y,mo] = k.split("-").map(Number); return new Date(y, mo, 0).getDate(); };
+const sd = k => Math.min(startDay, dim(k));
+const ym = d => { const k = d.slice(0,7); return +d.slice(8,10) >= sd(k) ? k : addM(k, -1); };
 const addM = (m, n) => { let [y,mo] = m.split("-").map(Number); mo += n; while (mo < 1){mo += 12; y--;} while (mo > 12){mo -= 12; y++;} return `${y}-${String(mo).padStart(2,"0")}`; };
-const mLabel = m => { const [y,mo] = m.split("-").map(Number), [y2,mo2] = addM(m, 1).split("-").map(Number);
-  return `${START_DAY} ${MONTHS[mo-1]}${y !== y2 ? " " + y : ""} – ${START_DAY - 1} ${MONTHS[mo2-1]} ${y2}`; };
-const mShort = m => MONTHS[+addM(m, 1).slice(5) - 1].slice(0,5);
+const mLabel = m => { const [y,mo] = m.split("-").map(Number); if (startDay === 1) return `${MONTHS[mo-1]} ${y}`;
+  const n = addM(m, 1), [y2,mo2] = n.split("-").map(Number);
+  return `${sd(m)} ${MONTHS[mo-1]}${y !== y2 ? " " + y : ""} – ${sd(n) - 1} ${MONTHS[mo2-1]} ${y2}`; };
+const mShort = m => MONTHS[+(startDay === 1 ? m : addM(m, 1)).slice(5) - 1].slice(0,5);
 // date (YYYY-MM-DD) that day-of-month `day` falls on inside pay month m
-const dateIn = (m, day) => `${day >= START_DAY ? m : addM(m, 1)}-${String(day).padStart(2,"0")}`;
+const dateIn = (m, day) => { const dd = String(day).padStart(2,"0"), c = `${m}-${dd}`; return ym(c) === m ? c : `${addM(m, 1)}-${dd}`; };
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const parseAmt = v => parseFloat(String(v).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[,٬\s]/g, "").replace("٫", "."));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
@@ -340,6 +361,12 @@ let metaU = Number(LS.get("masareef_catsU", 0)) || 0;
 let metaDirty = false;
 let cfg = LS.get("masareef_sync", null);
 for (const t of txs) if (t && !t.updated) t.updated = t.created || 1;
+const okDay = v => Number.isInteger(v) && v >= 1 && v <= 31;
+let askStart = false;
+{ const v = Number(LS.get("masareef_start", 0));
+  if (okDay(v)) startDay = v;
+  else if (txs.length || cfg) { startDay = 24; LS.set("masareef_start", 24); } // people who used the app before this setting existed
+  else askStart = true; }
 
 let tab = "home", view = ym(today()), sCat = "", sPer = "month", mgrType = "exp";
 let sh = { mode: "tx", kind: "exp", id: null, cat: "" };
@@ -436,7 +463,7 @@ function closeSheet(){ $("sheet").hidden = true; $("scrim").hidden = true; docum
 $("addEx").onclick = () => openSheet("tx", "exp");
 $("addIn").onclick = () => openSheet("tx", "inc");
 $("recAdd").onclick = () => openSheet("rec", "exp");
-$("sClose").onclick = closeSheet; $("scrim").onclick = closeSheet;
+$("sClose").onclick = closeSheet; $("scrim").onclick = () => { if ($("startSheet").hidden) closeSheet(); };
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sheet").hidden) closeSheet(); });
 $("kindSeg").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { setKind(b.dataset.k); $("err").textContent = ""; } });
 $("chips").addEventListener("click", e => {
@@ -588,6 +615,8 @@ function render(){
   $("sList").innerHTML = sel.length ? sel.map(t => itemHTML(t, true)).join("") : `<div class="empty">مفيش حاجة في «${esc(sName)}» في الفترة دي</div>`;
 
   // SETTINGS
+  if (document.activeElement !== $("startIn")) $("startIn").value = startDay;
+  $("startNote").textContent = "الشهر اللي إنتي فيه دلوقتي: " + mLabel(cur);
   $("budList").innerHTML = CATS.map(c => `<div class="brow"><span>${esc(c)}</span><input inputmode="decimal" data-b="${esc(c)}" value="${budgets[c] > 0 ? budgets[c] : ""}" placeholder="من غير حد" aria-label="ميزانية ${esc(c)}"></div>`).join("");
   $("recList").innerHTML = recs.length ? recs.map(r => `<button type="button" class="it" data-rec="${esc(r.id)}"><div><div class="t">${esc(r.cat)}</div><div class="n">كل شهر يوم ${+r.day || 1}${r.note ? " · " + esc(r.note) : ""}</div></div><div class="a num ${r.type === "inc" ? "in" : ""}">${r.type === "inc" ? "+" : "−"}${esc(fmt(r.amount))}</div></button>`).join("")
     : `<div class="empty" style="padding:12px 0">مفيش حاجات ثابتة لسه</div>`;
@@ -674,7 +703,7 @@ $("imp").onchange = async e => {
 // plain = expense category, "inc:" = income category, "bud:" = budget, "rec:" = fixed monthly item.
 const packMeta = () => [...CATS, ...ICATS.map(c => "inc:" + c),
   ...Object.entries(budgets).filter(([,v]) => v > 0).map(([c,v]) => "bud:" + JSON.stringify([c, v])),
-  ...recs.map(r => "rec:" + JSON.stringify(r))];
+  ...recs.map(r => "rec:" + JSON.stringify(r)), "start:" + startDay];
 function unpackMeta(arr){
   const e = [], i = [], b = {}, r = [];
   for (const x of arr) {
@@ -683,6 +712,7 @@ function unpackMeta(arr){
       if (x.startsWith("inc:")) { if (x.slice(4).trim()) i.push(x.slice(4)); }
       else if (x.startsWith("bud:")) { const [c, v] = JSON.parse(x.slice(4)); if (c && v > 0) b[c] = +v; }
       else if (x.startsWith("rec:")) { const o = JSON.parse(x.slice(4)); if (o && o.id) r.push(o); }
+      else if (x.startsWith("start:")) { const v = +x.slice(6); if (okDay(v)) { startDay = v; LS.set("masareef_start", v); closeStart(); } }
       else e.push(x);
     } catch(err) {}
   }
@@ -762,10 +792,30 @@ $("syncOff").onclick = () => {
   b.classList.remove("sure"); b.textContent = "فك الربط"; showSync();
 };
 
+// ---------- month start day ----------
+function setStart(v){
+  startDay = v; LS.set("masareef_start", v); saveMeta();
+  view = ym(today()); genRecurring(); render();
+}
+function closeStart(){ if ($("startSheet").hidden) return; $("startSheet").hidden = true; $("scrim").hidden = true; document.body.style.overflow = ""; }
+$("startSave").onclick = () => {
+  const v = parseInt($("startIn").value, 10);
+  if (!okDay(v)) { toast("اكتبي يوم من 1 لـ 31", true); return; }
+  if (v === startDay) return;
+  setStart(v); toast("تمام، الشهر بقى يبدأ يوم " + v);
+};
+$("startSheet").addEventListener("submit", e => {
+  e.preventDefault();
+  const v = parseInt(String($("stDay").value).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)), 10);
+  if (!okDay(v)) { $("stErr").textContent = "اكتبي يوم من 1 لـ 31"; return; }
+  closeStart(); setStart(v);
+});
+
 // ---------- start ----------
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 genRecurring();
 render();
+if (askStart) { $("scrim").hidden = false; $("startSheet").hidden = false; document.body.style.overflow = "hidden"; }
 showSync(cfg ? "بيزامن…" : "");
 window.addEventListener("online", scheduleSync);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { if (genRecurring()) render(); scheduleSync(); } });
