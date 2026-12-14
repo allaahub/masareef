@@ -312,9 +312,17 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const fmt = n => Math.round(n).toLocaleString("en-US") + " ج";
 const fmtK = n => n >= 10000 ? Math.round(n/1000) + "k" : n >= 1000 ? (n/1000).toFixed(1).replace(".0","") + "k" : String(Math.round(n));
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
-const ym = d => d.slice(0,7);
+// The month runs from payday (day 24) to the day before the next payday.
+// A month key "YYYY-MM" names the calendar month the pay month STARTS in:
+// "2026-11" = 24 Nov 2026 → 23 Dec 2026.
+const START_DAY = 24;
+const ym = d => { const k = d.slice(0,7); return +d.slice(8,10) >= START_DAY ? k : addM(k, -1); };
 const addM = (m, n) => { let [y,mo] = m.split("-").map(Number); mo += n; while (mo < 1){mo += 12; y--;} while (mo > 12){mo -= 12; y++;} return `${y}-${String(mo).padStart(2,"0")}`; };
-const mLabel = m => { const [y,mo] = m.split("-").map(Number); return `${MONTHS[mo-1]} ${y}`; };
+const mLabel = m => { const [y,mo] = m.split("-").map(Number), [y2,mo2] = addM(m, 1).split("-").map(Number);
+  return `${START_DAY} ${MONTHS[mo-1]}${y !== y2 ? " " + y : ""} – ${START_DAY - 1} ${MONTHS[mo2-1]} ${y2}`; };
+const mShort = m => MONTHS[+addM(m, 1).slice(5) - 1].slice(0,5);
+// date (YYYY-MM-DD) that day-of-month `day` falls on inside pay month m
+const dateIn = (m, day) => `${day >= START_DAY ? m : addM(m, 1)}-${String(day).padStart(2,"0")}`;
 const newId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
 const parseAmt = v => parseFloat(String(v).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[,٬\s]/g, "").replace("٫", "."));
 const LS = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
@@ -356,18 +364,20 @@ function toast(msg, warn){
 
 // ---------- recurring ----------
 function genRecurring(){
-  const t0 = today(), cur = ym(t0), dnow = +t0.slice(8,10);
+  const t0 = today(), cur = ym(t0);
   const have = new Set(txs.map(t => t.id));
+  const haveDate = new Set(txs.filter(t => t && t.rec).map(t => t.rec + "|" + t.date));
   let made = 0;
   for (const r of recs) {
     if (!r || !r.id || !(r.amount > 0) || !r.start) continue;
     const day = Math.min(28, Math.max(1, +r.day || 1));
     for (let m = r.start, guard = 0; m <= cur && guard < 240; m = addM(m, 1), guard++) {
-      if (m === cur && dnow < day) break;
+      const date = dateIn(m, day);
+      if (date > t0) break;
       const id = "r" + r.id + "-" + m;
-      if (have.has(id)) continue;
-      const t = { id, type: r.type, amount: r.amount, cat: r.cat, note: r.note || "", date: `${m}-${String(day).padStart(2,"0")}`, created: Date.now(), rec: r.id };
-      touch(t); txs.push(t); have.add(id); made++;
+      if (have.has(id) || haveDate.has(r.id + "|" + date)) continue;
+      const t = { id, type: r.type, amount: r.amount, cat: r.cat, note: r.note || "", date, created: Date.now(), rec: r.id };
+      touch(t); txs.push(t); have.add(id); haveDate.add(r.id + "|" + date); made++;
     }
   }
   if (made) saveTx();
@@ -451,7 +461,7 @@ $("sheet").addEventListener("submit", e => {
   const note = $("note").value.trim().slice(0,80);
   if (sh.mode === "rec") {
     const day = Math.min(28, Math.max(1, parseInt($("day").value, 10) || 1));
-    const cur = ym(today()), dnow = +today().slice(8,10);
+    const cur = ym(today());
     if (sh.id) {
       const r = recs.find(x => x.id === sh.id);
       if (r) Object.assign(r, { type: sh.kind, amount, cat: sh.cat, note, day });
@@ -530,7 +540,7 @@ function render(){
   const cmp = $("mCmp"); cmp.className = "";
   if (pExp > 0) { const d = (mExp - pExp) / pExp * 100; cmp.textContent = (d > 0 ? "+" : "") + Math.round(d) + "%"; cmp.className = d > 0 ? "up" : d < 0 ? "down" : ""; }
   else cmp.textContent = "—";
-  $("mCmpL").firstChild.textContent = "عن " + MONTHS[+addM(view, -1).slice(5) - 1];
+  $("mCmpL").firstChild.textContent = "عن الشهر اللي فات";
   const sp = spentIn(view);
   const names = [...new Set([...Object.keys(sp), ...budCats])];
   names.sort((a,b) => (sp[b] || 0) - (sp[a] || 0));
@@ -555,7 +565,7 @@ function render(){
   const tv = ms.map(m => ({ m, e: sum(m, "exp"), i: sum(m, "inc") }));
   const mx = Math.max(1, ...tv.map(x => x.e));
   $("trend").innerHTML = tv.map(x => `<div class="tcol${x.m === cur ? " cur" : ""}" data-m="${x.m}" title="${esc(mLabel(x.m))}"><div class="tbars">
-      <div class="tb" style="height:${(x.e/mx*100).toFixed(1)}%"><span class="tv">${x.e ? fmtK(x.e) : "0"}</span></div></div><div class="tl">${MONTHS[+x.m.slice(5)-1].slice(0,5)}</div></div>`).join("");
+      <div class="tb" style="height:${(x.e/mx*100).toFixed(1)}%"><span class="tv">${x.e ? fmtK(x.e) : "0"}</span></div></div><div class="tl">${mShort(x.m)}</div></div>`).join("");
   const past = tv.slice(0, 5).filter(x => x.e > 0);
   const avg = past.length ? past.reduce((a,x) => a + x.e, 0) / past.length : 0;
   $("trendNote").textContent = avg ? `متوسط مصاريفك في الشهور اللي فاتت ${fmt(avg)}، والشهر ده لحد دلوقتي ${fmt(tv[5].e)}.` : "لما تسجّلي أكتر من شهر، هتظهر هنا المقارنة بين الشهور.";
@@ -568,10 +578,10 @@ function render(){
   if (![...optsE, ...optsI].includes(sCat)) sCat = names.length && sp[names[0]] ? "exp|" + names[0] : (optsE[0] || "");
   const opt = v => `<option value="${esc(v)}"${v === sCat ? " selected" : ""}>${esc(v.slice(4))}</option>`;
   $("sCat").innerHTML = `<optgroup label="مصاريف">${optsE.map(opt).join("")}</optgroup><optgroup label="دخل">${optsI.map(opt).join("")}</optgroup>`;
-  $("perMonth").textContent = MONTHS[+view.slice(5)-1]; $("perYear").textContent = "سنة " + view.slice(0,4);
+  $("perMonth").textContent = "شهر " + mShort(view); $("perYear").textContent = "سنة " + view.slice(0,4);
   for (const b of $("sPer").children) b.setAttribute("aria-pressed", b.dataset.p === sPer);
   const sType = sCat.slice(0,3), sName = sCat.slice(4);
-  const inPer = t => sPer === "all" || (sPer === "year" ? t.date.slice(0,4) === view.slice(0,4) : ym(t.date) === view);
+  const inPer = t => sPer === "all" || (sPer === "year" ? ym(t.date).slice(0,4) === view.slice(0,4) : ym(t.date) === view);
   const sel = L.filter(t => t.type === sType && catName(t) === sName && inPer(t)).sort((a,b) => b.date.localeCompare(a.date));
   const sTot = sel.reduce((a,t) => a + t.amount, 0);
   $("sTot").textContent = fmt(sTot); $("sCnt").textContent = sel.length; $("sAvg").textContent = fmt(sel.length ? sTot / sel.length : 0);
