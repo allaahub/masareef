@@ -121,7 +121,7 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
 .crow button.sure{background:var(--red);color:#fff;border-color:var(--red)}
 .brow{display:grid;grid-template-columns:1fr 9em;gap:8px;align-items:center;margin-top:8px;font-size:15px}
 .brow input{min-height:44px;text-align:center}
-.tabs{position:fixed;inset-inline:0;bottom:0;background:light-dark(rgba(255,255,255,.94),rgba(12,12,12,.94));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:4px max(8px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));z-index:5}
+.tabs{position:fixed;inset-inline:0;bottom:0;background:light-dark(rgba(255,255,255,.94),rgba(12,12,12,.94));backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:4px max(8px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));z-index:5}
 .tabs button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--mut);min-height:52px;padding:4px 0}
 .tabs button svg{width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabs button[aria-current=page]{color:var(--ink);font-weight:700}
@@ -149,6 +149,17 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
 .bk label{background:var(--bg);border:1px solid var(--line);font-size:15px;display:flex;align-items:center;justify-content:center;border-radius:14px;min-height:48px;cursor:pointer;font-weight:700}
 .bk input{display:none}
 .stack>*+*{margin-top:12px}
+textarea{font:inherit;font-size:18px;line-height:1.7;display:block;width:100%;min-height:120px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);color:var(--ink)}
+textarea:focus-visible{outline:3px solid #2e7d4f;outline-offset:2px}
+.mic{display:flex;align-items:center;justify-content:center;gap:8px}
+.mic svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round}
+.mic.on{background:var(--red);color:light-dark(#fff,#111)}
+.memo{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px 16px 6px;margin-top:10px}
+.memo p{margin:0;font-size:18px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.memo .f{display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mut);margin-top:6px}
+.memo .f span{flex:1}
+.memo .link{min-height:44px}
+.memo .link.sure{color:var(--red);font-weight:700}
 @media (prefers-reduced-motion:no-preference){.fill{transition:width .4s ease}.toast{transition:opacity .2s,transform .2s}.sheet:not([hidden]){animation:up .22s ease-out}@keyframes up{from{transform:translateY(40px);opacity:.6}}}
 </style>
 </head>
@@ -223,6 +234,26 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
       </div>
       <div id="sList"></div>
     </div>
+  </section>
+
+  <!-- ============ MEMOS ============ -->
+  <section class="view" id="v-memos" hidden>
+    <h1>ميمويز</h1>
+    <div class="card">
+      <div class="seg" id="mmLang" aria-label="لغة الكلام">
+        <button type="button" data-l="ar-EG">عربي</button>
+        <button type="button" data-l="en-US">English</button>
+      </div>
+      <label class="lb" for="mmText" id="mmLbl">قولي الجملة أو اكتبيها</label>
+      <textarea id="mmText" dir="auto" maxlength="2000"></textarea>
+      <p class="mtxt" id="mmHint" role="status" style="margin-top:8px" hidden></p>
+      <div class="row2" style="margin-top:12px">
+        <button type="button" class="b-dark mic" id="mmMic" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mmMicT">اتكلمي</span></button>
+        <button type="button" class="b-mint" id="mmSave">حفظ</button>
+      </div>
+      <button type="button" class="link" id="mmCancel" hidden>إلغاء التعديل</button>
+    </div>
+    <div id="mmList"></div>
   </section>
 
   <!-- ============ SETTINGS ============ -->
@@ -300,6 +331,7 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
   <button data-tab="home" aria-current="page"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>الرئيسية</button>
   <button data-tab="month"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>الشهر</button>
   <button data-tab="reports"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>التقارير</button>
+  <button data-tab="memos"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5"/></svg>ميمويز</button>
   <button data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>الإعدادات</button>
 </nav>
 
@@ -413,7 +445,9 @@ let sh = { mode: "tx", kind: "exp", id: null, cat: "" };
 let pendingCatDel = null;
 const listOf = ty => ty === "inc" ? ICATS : CATS;
 const catName = t => t.cat || (t.type === "inc" ? "فلوس دخلت" : "تانية");
-const live = () => txs.filter(t => t && !t.deleted && t.amount > 0 && typeof t.date === "string");
+// Memos (quotes) travel as ordinary rows with amount 0, so the Google Sheet needs no change; the id prefix marks them.
+const isMemo = t => !!t && String(t.id).startsWith("memo-");
+const live = () => txs.filter(t => t && !isMemo(t) && !t.deleted && t.amount > 0 && typeof t.date === "string");
 
 function saveTx(){ LS.set("masareef", txs); LS.set("masareef_dirty", [...dirty]); scheduleSync(); }
 function saveMeta(){
@@ -457,7 +491,7 @@ function budState(spent, lim){ if (!(lim > 0)) return ""; const p = spent / lim;
 
 // ---------- tabs ----------
 function go(t){
-  tab = t;
+  tab = t; if (t !== "memos") stopMic();
   for (const v of document.querySelectorAll(".view")) v.hidden = v.id !== "v-" + t;
   for (const b of document.querySelectorAll(".tabs button")) { if (b.dataset.tab === t) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
   window.scrollTo(0, 0);
@@ -671,6 +705,8 @@ function render(){
   $("sTot").textContent = fmt(sTot); $("sCnt").textContent = sel.length; $("sAvg").textContent = fmt(sel.length ? sTot / sel.length : 0);
   $("sList").innerHTML = sel.length ? sel.map(t => itemHTML(t, true)).join("") : `<div class="empty">مفيش حاجة في «${esc(sName)}» في الفترة دي</div>`;
 
+  renderMemos();
+
   // SETTINGS
   if (document.activeElement !== $("startIn")) $("startIn").value = startDay;
   $("startNote").textContent = "الشهر اللي إنتي فيه دلوقتي: " + mLabel(cur);
@@ -730,6 +766,69 @@ $("catList").addEventListener("click", e => {
 $("mgrAdd").onclick = () => { if (addCat($("mgrNew").value, mgrType)) { $("mgrNew").value = ""; render(); } };
 $("mgrNew").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("mgrAdd").click(); } });
 
+// ---------- memos ----------
+let mmEdit = null, mmDel = null, mmLang = LS.get("masareef_memolang", "ar-EG") === "en-US" ? "en-US" : "ar-EG";
+let mic = null, micBlocked = false;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+function memoHint(msg){ $("mmHint").textContent = msg || ""; $("mmHint").hidden = !msg; }
+const saveDraft = () => LS.set("masareef_memodraft", { text: $("mmText").value, id: mmEdit });
+function renderMemos(){
+  for (const b of $("mmLang").children) b.setAttribute("aria-pressed", b.dataset.l === mmLang);
+  $("mmLbl").textContent = mmEdit ? "تعديل الجملة" : "قولي الجملة أو اكتبيها";
+  $("mmSave").textContent = mmEdit ? "حفظ التعديل" : "حفظ"; $("mmCancel").hidden = !mmEdit;
+  const L = txs.filter(t => isMemo(t) && !t.deleted && t.note).sort((a,b) => (b.created||0) - (a.created||0));
+  $("mmList").innerHTML = L.length ? L.map(t => { const [y,mm,dd] = String(t.date).slice(0,10).split("-").map(Number);
+    return `<article class="memo" data-memo="${esc(t.id)}"><p dir="auto">${esc(t.note)}</p><div class="f"><span>${dd} ${MONTHS[mm-1] || ""} ${y}</span><button type="button" class="link" data-a="copy">نسخ</button><button type="button" class="link" data-a="edit">تعديل</button><button type="button" class="link${mmDel === t.id ? " sure" : ""}" data-a="del">${mmDel === t.id ? "متأكدة؟" : "مسح"}</button></div></article>`; }).join("")
+    : `<div class="empty">لسه مفيش ميمويز. دوسي «اتكلمي» وقولي أول جملة.</div>`;
+}
+function micUI(on){ $("mmMic").classList.toggle("on", on); $("mmMic").setAttribute("aria-pressed", on); $("mmMicT").textContent = on ? "وقّفي" : "اتكلمي"; }
+function stopMic(){ if (!mic) return; const m = mic; mic = null; clearTimeout(m.timer); micUI(false); try { m.abort(); } catch(e){} }
+// Some iPhones refuse speech recognition inside home-screen apps; the keyboard's own dictation key always works.
+function useKeyboard(){ memoHint("دوسي في المربع، وبعدين على علامة المايك اللي في الكيبورد واتكلمي، والكلام هيتكتب لوحده."); $("mmText").focus(); }
+function startMic(){
+  if (!SR || micBlocked) return useKeyboard();
+  const m = new SR(), old = $("mmText").value.trimEnd(), base = old ? old + " " : "";
+  m.lang = mmLang; m.continuous = true; m.interimResults = true;
+  const began = () => { clearTimeout(m.timer); if (mic === m) memoHint("سامعاكي… دوسي «وقّفي» لما تخلصي."); };
+  m.onstart = began;
+  m.onresult = e => { if (mic !== m) return;
+    began(); $("mmText").value = (base + [...e.results].map(r => r[0].transcript.trim()).filter(Boolean).join(" ")).slice(0, 2000); saveDraft(); };
+  m.onerror = e => { if (mic !== m) return; stopMic();
+    if (e.error === "no-speech") memoHint("ما سمعتش حاجة. دوسي «اتكلمي» وجرّبي تاني.");
+    else if (e.error === "network") memoHint("تحويل الصوت لكتابة محتاج نت. جرّبي تاني لما النت يرجع.");
+    else if (e.error !== "aborted") { micBlocked = true; useKeyboard(); }
+    else memoHint(""); };
+  m.onend = () => { if (mic !== m) return; mic = null; clearTimeout(m.timer); micUI(false); memoHint($("mmText").value.trim() ? "راجعي الكلام، وبعدين دوسي حفظ." : ""); };
+  mic = m; micUI(true); memoHint("");
+  m.timer = setTimeout(() => { if (mic === m) memoHint("لو المايك مش بيرد، دوسي في المربع واستخدمي علامة المايك اللي في الكيبورد."); }, 6000);
+  try { m.start(); } catch(e) { stopMic(); micBlocked = true; useKeyboard(); }
+}
+$("mmMic").onclick = () => { if (mic) { stopMic(); memoHint($("mmText").value.trim() ? "راجعي الكلام، وبعدين دوسي حفظ." : ""); } else startMic(); };
+$("mmLang").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; stopMic(); memoHint(""); mmLang = b.dataset.l; LS.set("masareef_memolang", mmLang); renderMemos(); });
+$("mmText").addEventListener("input", () => { stopMic(); saveDraft(); });
+function clearMemo(){ stopMic(); mmEdit = null; $("mmText").value = ""; saveDraft(); memoHint(""); renderMemos(); }
+$("mmCancel").onclick = clearMemo;
+$("mmSave").onclick = () => {
+  stopMic();
+  const note = $("mmText").value.trim();
+  if (!note) { memoHint("قولي الجملة أو اكتبيها الأول."); return; }
+  const t = mmEdit && txs.find(x => x.id === mmEdit && !x.deleted);
+  if (t) { t.note = note; touch(t); }
+  else { const n = { id: newId("memo-"), type: "memo", amount: 0, cat: "", note, date: today(), created: Date.now() }; touch(n); txs.push(n); }
+  saveTx(); clearMemo(); toast(t ? "اتعدّل" : "اتحفظ");
+};
+$("mmList").addEventListener("click", async e => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const id = b.closest("[data-memo]").dataset.memo, t = txs.find(x => x.id === id); if (!t) return;
+  if (b.dataset.a === "copy") { try { await navigator.clipboard.writeText(t.note); toast("اتنسخ"); } catch(x) { toast("النسخ ما اشتغلش", true); } }
+  else if (b.dataset.a === "edit") {
+    if ($("mmText").value.trim() && mmEdit !== id) { memoHint("احفظي الكلام اللي في المربع أو امسحيه الأول."); $("mmText").focus(); return; }
+    stopMic(); memoHint(""); mmEdit = id; $("mmText").value = t.note; saveDraft(); renderMemos(); window.scrollTo(0, 0); $("mmText").focus(); }
+  else if (mmDel !== id) { mmDel = id; renderMemos(); setTimeout(() => { if (mmDel === id) { mmDel = null; renderMemos(); } }, 3000); }
+  else { mmDel = null; t.deleted = true; touch(t); saveTx(); if (mmEdit === id) clearMemo(); else renderMemos(); toast("اتمسح"); }
+});
+{ const d = LS.get("masareef_memodraft", null); if (d && d.text) { $("mmText").value = d.text; mmEdit = d.id || null; } }
+
 // ---------- backup ----------
 $("exp").onclick = async () => {
   const name = "masareef-" + today() + ".json";
@@ -748,7 +847,7 @@ $("imp").onchange = async e => {
     const list = Array.isArray(data) ? data : data.txs;
     if (!Array.isArray(list)) throw 0;
     const ids = new Set(txs.map(t => t.id)); let added = 0;
-    for (const t of list) if (t && t.id && t.amount > 0 && typeof t.date === "string" && !ids.has(t.id)) { touch(t); txs.push(t); added++; }
+    for (const t of list) if (t && t.id && (t.amount > 0 || isMemo(t)) && typeof t.date === "string" && !ids.has(t.id)) { touch(t); txs.push(t); added++; }
     const addAll = (src, L) => { if (Array.isArray(src)) for (const c of src) if (typeof c === "string" && c.trim() && !L.includes(c.trim())) L.push(c.trim().slice(0,30)); };
     addAll(data.cats, CATS); addAll(data.icats, ICATS);
     if (data.budgets && typeof data.budgets === "object") for (const k in data.budgets) if (!(budgets[k] > 0) && data.budgets[k] > 0) budgets[k] = +data.budgets[k];
@@ -887,7 +986,7 @@ function showPw(){
 }
 // modes: "open" = locked, "check" = confirm the current password before a change, "new" = choose one
 function showLock(mode, then){
-  lkMode = mode; lkThen = then || null;
+  stopMic(); lkMode = mode; lkThen = then || null;
   const isNew = mode === "new";
   $("lkTitle").textContent = isNew ? "اختاري باسورد" : "مصاريفي";
   $("lkText").textContent = isNew ? "هيتطلب منك كل ما تفتحي التطبيق على الجهاز ده. 4 حروف أو أرقام على الأقل." : mode === "check" ? "اكتبي الباسورد الحالي الأول." : "اكتبي الباسورد عشان تفتحي التطبيق.";
@@ -949,7 +1048,7 @@ $("pwSet").onclick = () => showLock("new");
 $("pwChange").onclick = () => showLock("check", () => showLock("new"));
 $("pwOff").onclick = () => showLock("check", () => { pw = null; LS.set("masareef_pwskip", 1); try { localStorage.removeItem("masareef_pw"); } catch(e){} showPw(); toast("الباسورد اتلغى"); });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); stopMic(); return; }
   if (pw && lkMode !== "open" && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER) showLock("open");
 });
 showPw();
