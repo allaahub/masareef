@@ -78,6 +78,12 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
 .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
 .kpis div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 8px;font-size:12px;color:var(--mut);text-align:center}
 .kpis b{display:block;color:var(--ink);font-size:17px;white-space:nowrap;margin-top:2px}
+.close{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:12px;padding:10px 14px;border:1px solid var(--line);border-radius:14px;background:var(--card);font-size:14px;text-align:start}
+.close[hidden]{display:none}
+.close b{white-space:nowrap;font-size:16px}
+#closeList .close{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:10px 0}
+#closeList .close:last-child{border-bottom:0}
+.loss{color:var(--red)}.gain{color:var(--green)}
 .up{color:var(--red)!important}.down{color:var(--green)!important}
 .cat{display:block;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .cat .h{display:flex;justify-content:space-between;gap:8px;font-size:15px;margin-bottom:6px}
@@ -147,7 +153,7 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
   <section class="view" id="v-home">
     <div class="top"><h1>مصاريفي</h1><span class="dot" id="dot" hidden><i></i><span id="dotTxt"></span></span></div>
     <div class="bal" aria-live="polite">
-      <small>الباقي معايا</small>
+      <small>الباقي من الشهر ده</small>
       <div class="big" id="bal">0 ج</div>
       <div class="duo">
         <div>صرفت الشهر ده<b id="hSpent">0 ج</b></div>
@@ -155,6 +161,7 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
       </div>
       <div class="budline" id="budLine" hidden></div>
     </div>
+    <button type="button" class="close" id="lastClose" hidden></button>
     <div class="acts">
       <button class="b-dark" id="addEx">− سجّل مصروف</button>
       <button class="b-soft" id="addIn">+ فلوس دخلت</button>
@@ -177,6 +184,7 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
       <div>الدخل<b id="mInc">0 ج</b></div>
       <div id="mCmpL">عن الشهر اللي فات<b id="mCmp">—</b></div>
     </div>
+    <div class="close" id="mClose" hidden></div>
     <h2>البنود</h2>
     <div id="cats"></div>
     <h2>كل العمليات</h2>
@@ -191,6 +199,8 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
       <div class="trend" id="trend"></div>
       <p class="note" id="trendNote"></p>
     </div>
+    <h2>الخسارة: كل شهر قفل على إيه</h2>
+    <div class="card" id="closeList"></div>
     <h2 id="sumH">ملخص بالبند</h2>
     <div class="card">
       <label class="lb" for="sCat" style="margin-top:0">البند</label>
@@ -541,12 +551,21 @@ function itemHTML(t, showDay){
 }
 function render(){
   const L = live(), cur = ym(today());
-  let bal = 0; for (const t of L) bal += t.type === "inc" ? t.amount : -t.amount;
   const sum = (m, ty) => L.filter(t => ym(t.date) === m && t.type === ty).reduce((a,t) => a + t.amount, 0);
+
+  // Every pay month stands alone: its own income minus its own spending, nothing carried over.
+  const bal = sum(cur, "inc") - sum(cur, "exp");
+  const active = [...new Set(L.map(t => ym(t.date)))].sort().reverse();
+  const closing = m => { const n = Math.round(sum(m, "inc") - sum(m, "exp")), open = m >= cur;
+    return n < 0 ? { cls: "loss", txt: open ? "خسارة لحد دلوقتي" : "قفل بخسارة", amt: fmt(-n) }
+      : n > 0 ? { cls: "gain", txt: open ? "فاضل لحد دلوقتي" : "قفل بفايض", amt: fmt(n) }
+      : { cls: "", txt: open ? "متعادل لحد دلوقتي" : "قفل متعادل", amt: fmt(0) }; };
 
   // HOME
   $("bal").textContent = fmt(bal); $("bal").classList.toggle("neg", bal < 0);
   $("hSpent").textContent = fmt(sum(cur, "exp")); $("hIn").textContent = fmt(sum(cur, "inc"));
+  const last = addM(cur, -1); $("lastClose").hidden = !active.includes(last);
+  if (active.includes(last)) { const c = closing(last); $("lastClose").innerHTML = `<span>الشهر اللي فات ${c.txt}</span><b class="${c.cls}">${esc(c.amt)}</b>`; }
   const spNow = spentIn(cur);
   const budCats = Object.keys(budgets).filter(c => budgets[c] > 0);
   const budTot = budCats.reduce((a,c) => a + budgets[c], 0), budSp = budCats.reduce((a,c) => a + (spNow[c] || 0), 0);
@@ -564,6 +583,8 @@ function render(){
   $("mname").textContent = mLabel(view);
   const mExp = sum(view, "exp"), mInc = sum(view, "inc"), pExp = sum(addM(view, -1), "exp");
   $("mExp").textContent = fmt(mExp); $("mInc").textContent = fmt(mInc);
+  $("mClose").hidden = !active.includes(view);
+  if (active.includes(view)) { const c = closing(view); $("mClose").innerHTML = `<span>الشهر ده ${c.txt}</span><b class="${c.cls}">${esc(c.amt)}</b>`; }
   const cmp = $("mCmp"); cmp.className = "";
   if (pExp > 0) { const d = (mExp - pExp) / pExp * 100; cmp.textContent = (d > 0 ? "+" : "") + Math.round(d) + "%"; cmp.className = d > 0 ? "up" : d < 0 ? "down" : ""; }
   else cmp.textContent = "—";
@@ -586,6 +607,12 @@ function render(){
     html += itemHTML(t, false);
   }
   $("list").innerHTML = html || `<div class="empty">مفيش حاجة متسجّلة في ${esc(mLabel(view))}</div>`;
+
+  // REPORTS — how each finished month closed
+  const closed = active.filter(m => m < cur);
+  $("closeList").innerHTML = closed.length ? closed.map(m => { const c = closing(m);
+    return `<button type="button" class="close" data-m="${m}"><span>${esc(mLabel(m))}<br><small class="${c.cls}">${c.txt}</small></span><b class="${c.cls}">${esc(c.amt)}</b></button>`; }).join("")
+    : `<div class="empty">أول ما الشهر يخلص، هتلاقي هنا قفل بخسارة ولا بفايض.</div>`;
 
   // REPORTS — trend
   const ms = []; for (let i = 5; i >= 0; i--) ms.push(addM(cur, -i));
@@ -628,6 +655,8 @@ $("prev").onclick = () => { view = addM(view, -1); render(); };
 $("next").onclick = () => { view = addM(view, 1); render(); };
 $("cats").addEventListener("click", e => { const r = e.target.closest(".cat"); if (!r) return; sCat = "exp|" + r.dataset.c; sPer = "month"; go("reports"); $("sumH").scrollIntoView({ block: "start" }); });
 $("trend").addEventListener("click", e => { const c = e.target.closest(".tcol"); if (!c) return; view = c.dataset.m; go("month"); });
+$("closeList").addEventListener("click", e => { const c = e.target.closest("[data-m]"); if (!c) return; view = c.dataset.m; go("month"); });
+$("lastClose").onclick = () => { view = addM(ym(today()), -1); go("month"); };
 $("sCat").onchange = () => { sCat = $("sCat").value; render(); };
 $("sPer").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { sPer = b.dataset.p; render(); } });
 $("recList").addEventListener("click", e => { const b = e.target.closest("[data-rec]"); if (!b) return; const r = recs.find(x => x.id === b.dataset.rec); if (r) openSheet("rec", r.type, r); });
