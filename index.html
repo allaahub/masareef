@@ -138,6 +138,12 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
 .toast{position:fixed;left:50%;width:max-content;max-width:min(92vw,420px);bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;z-index:20;max-width:calc(100% - 32px);text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 .toast.warn{background:var(--red);color:#fff}
+.lock{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom))}
+.lock[hidden]{display:none}
+.lock form{width:100%;max-width:360px;margin:12vh auto auto}
+.lock h1{margin-bottom:8px}
+.lock .link{display:block;margin:12px auto 0;min-height:44px}
+.locked .wrap,.locked .tabs,.locked .sheet,.locked .scrim,.locked .toast{display:none}
 .mtxt{font-size:14px;color:var(--mut);margin:0}
 .bk{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
 .bk label{background:var(--bg);border:1px solid var(--line);font-size:15px;display:flex;align-items:center;justify-content:center;border-radius:14px;min-height:48px;cursor:pointer;font-weight:700}
@@ -255,6 +261,13 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
       <p class="mtxt" style="margin-top:10px">تغيير اسم بند بيغيّره في كل المصاريف القديمة كمان. مسح بند بيشيله من الاختيارات بس.</p>
     </div>
 
+    <div class="card">
+      <b>الباسورد</b>
+      <p class="mtxt" style="margin-top:4px" id="pwState"></p>
+      <div class="bk" id="pwOn"><button type="button" class="b-soft" id="pwChange">تغيير</button><button type="button" class="b-red" id="pwOff">إلغاء الباسورد</button></div>
+      <div class="sbtns" id="pwNone"><button type="button" class="b-mint" id="pwSet">اعملي باسورد</button></div>
+    </div>
+
     <div class="card" id="syncBox">
       <b>الربط بين الموبايل واللابتوب</b>
       <div id="syncOn" hidden>
@@ -327,6 +340,23 @@ input,select{font:inherit;font-size:16px;width:100%;min-height:48px;border:1px s
   <div class="sbtns"><button class="b-mint" type="submit">ابدئي</button></div>
   <div class="err" id="stErr"></div>
 </form>
+<div class="lock" id="lock" hidden>
+  <form id="lkForm">
+    <h1 id="lkTitle"></h1>
+    <p class="mtxt" id="lkText"></p>
+    <input type="text" autocomplete="username" value="masareefi" hidden>
+    <label class="lb" for="lkP1" id="lkL1">الباسورد</label>
+    <input id="lkP1" type="password" maxlength="64">
+    <div id="lkP2Wrap"><label class="lb" for="lkP2">اكتبيه تاني للتأكيد</label><input id="lkP2" type="password" maxlength="64" autocomplete="new-password"></div>
+    <div class="err" id="lkErr" role="alert"></div>
+    <div class="sbtns" style="margin-top:6px"><button class="b-mint" type="submit" id="lkGo"></button></div>
+    <button type="button" class="link" id="lkAlt"></button>
+    <div id="lkReset" hidden>
+      <p class="mtxt" id="lkResetText"></p>
+      <div class="sbtns"><button type="button" class="b-red" id="lkWipe">امسحي البيانات من الجهاز ده</button></div>
+    </div>
+  </form>
+</div>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
@@ -839,6 +869,91 @@ $("startSheet").addEventListener("submit", e => {
   if (!okDay(v)) { $("stErr").textContent = "اكتبي يوم من 1 لـ 31"; return; }
   closeStart(); setStart(v);
 });
+
+// ---------- password ----------
+// Kept on this device only, as a salted hash. It hides the app from whoever picks up the phone; it does not encrypt the stored data.
+const LOCK_AFTER = 60000, MAX_TRIES = 5, WAIT = 30000;
+let pw = LS.get("masareef_pw", null); if (!pw || !pw.salt || !pw.hash) pw = null;
+let lkMode = "", lkThen = null, hiddenAt = 0, lkBusy = false;
+const normPw = v => String(v).replace(/[٠-٩]/g, d => "٠١٢٣٤٥٦٧٨٩".indexOf(d));
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+async function hashPw(v, salt){
+  const enc = new TextEncoder(), k = await crypto.subtle.importKey("raw", enc.encode(normPw(v)), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: enc.encode(salt), iterations: 200000 }, k, 256));
+}
+function showPw(){
+  $("pwOn").hidden = !pw; $("pwOn").style.display = pw ? "" : "none"; $("pwNone").style.display = pw ? "none" : "";
+  $("pwState").textContent = pw ? "شغّال على الجهاز ده. بيتطلب لما تفتحي التطبيق، أو ترجعيله بعد أكتر من دقيقة." : "مفيش باسورد على الجهاز ده.";
+}
+// modes: "open" = locked, "check" = confirm the current password before a change, "new" = choose one
+function showLock(mode, then){
+  lkMode = mode; lkThen = then || null;
+  const isNew = mode === "new";
+  $("lkTitle").textContent = isNew ? "اختاري باسورد" : "مصاريفي";
+  $("lkText").textContent = isNew ? "هيتطلب منك كل ما تفتحي التطبيق على الجهاز ده. 4 حروف أو أرقام على الأقل." : mode === "check" ? "اكتبي الباسورد الحالي الأول." : "اكتبي الباسورد عشان تفتحي التطبيق.";
+  $("lkP1").value = $("lkP2").value = ""; $("lkErr").textContent = "";
+  $("lkP1").autocomplete = isNew ? "new-password" : "current-password";
+  $("lkP2Wrap").hidden = !isNew; $("lkReset").hidden = true;
+  $("lkGo").textContent = isNew ? "حفظ" : mode === "check" ? "كمّلي" : "افتحي";
+  $("lkAlt").textContent = mode === "open" ? "نسيت الباسورد" : mode === "check" || pw ? "إلغاء" : "مش دلوقتي";
+  $("lock").hidden = false; document.body.classList.add("locked");
+  setTimeout(() => $("lkP1").focus(), 60);
+}
+function hideLock(){ $("lock").hidden = true; document.body.classList.remove("locked"); lkMode = ""; $("lkP1").value = $("lkP2").value = ""; }
+$("lkForm").addEventListener("submit", async e => {
+  e.preventDefault(); if (lkBusy) return;
+  const v = $("lkP1").value, err = $("lkErr"); err.textContent = "";
+  lkBusy = true;
+  try {
+    if (lkMode === "new") {
+      if (v.length < 4) { err.textContent = "لازم 4 حروف أو أرقام على الأقل"; return; }
+      if (normPw(v) !== normPw($("lkP2").value)) { err.textContent = "الاتنين مش زي بعض"; return; }
+      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+      const next = { salt, hash: await hashPw(v, salt) };
+      LS.set("masareef_pw", next);
+      if ((LS.get("masareef_pw", null) || {}).hash !== next.hash) { err.textContent = "الباسورد ما اتحفظش على الجهاز ده"; return; }
+      pw = next; hideLock(); showPw(); toast("الباسورد اتحفظ");
+      return;
+    }
+    const tr = LS.get("masareef_pwtry", null) || { n: 0, until: 0 }, left = Math.min(WAIT, tr.until - Date.now());
+    if (left > 0) { err.textContent = `استني ${Math.ceil(left / 1000)} ثانية وجرّبي تاني`; return; }
+    if (await hashPw(v, pw.salt) === pw.hash) {
+      LS.set("masareef_pwtry", { n: 0, until: 0 });
+      const then = lkThen; hideLock(); if (then) then();
+    } else {
+      const n = tr.n + 1, stop = n >= MAX_TRIES;
+      LS.set("masareef_pwtry", stop ? { n: 0, until: Date.now() + WAIT } : { n, until: 0 });
+      err.textContent = stop ? "5 محاولات غلط. استني 30 ثانية وجرّبي تاني" : "الباسورد غلط";
+      $("lkP1").value = ""; $("lkP1").focus();
+    }
+  } catch(x) { err.textContent = "حصلت مشكلة، جرّبي تاني"; }
+  finally { lkBusy = false; }
+});
+$("lkAlt").onclick = () => {
+  if (lkMode !== "open") { if (lkMode === "new" && !pw) LS.set("masareef_pwskip", 1); hideLock(); return; }
+  const safe = cfg && !dirty.size && !metaDirty;
+  $("lkResetText").textContent = "مفيش طريقة نرجّع بيها الباسورد. الحل نمسح البيانات من الجهاز ده ونبدأ من جديد. " + (safe
+    ? "بياناتك محفوظة في الـ Google Sheet، وهترجع لما تربطي التطبيق بيه تاني."
+    : cfg ? "خدي بالك: فيه حاجات لسه ما اتبعتتش للـ Google Sheet وهتضيع. افتحي النت واستني شوية الأول."
+    : "خدي بالك: الجهاز ده مش مربوط بـ Google Sheet، فالبيانات هتضيع إلا لو معاكي نسخة احتياطية.");
+  $("lkReset").hidden = !$("lkReset").hidden;
+};
+$("lkWipe").onclick = () => {
+  const b = $("lkWipe");
+  if (!b.classList.contains("sure")) { b.classList.add("sure"); b.textContent = "متأكدة؟ دوسي تاني للمسح"; setTimeout(() => { b.classList.remove("sure"); b.textContent = "امسحي البيانات من الجهاز ده"; }, 4000); return; }
+  cfg = null; clearTimeout(syncTimer);
+  try { for (const k of Object.keys(localStorage)) if (/^masareef(_|$)/.test(k)) localStorage.removeItem(k); } catch(e){}
+  location.reload();
+};
+$("pwSet").onclick = () => showLock("new");
+$("pwChange").onclick = () => showLock("check", () => showLock("new"));
+$("pwOff").onclick = () => showLock("check", () => { pw = null; LS.set("masareef_pwskip", 1); try { localStorage.removeItem("masareef_pw"); } catch(e){} showPw(); toast("الباسورد اتلغى"); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { hiddenAt = Date.now(); return; }
+  if (pw && lkMode !== "open" && hiddenAt && Date.now() - hiddenAt > LOCK_AFTER) showLock("open");
+});
+showPw();
+if (pw) showLock("open"); else if (!LS.get("masareef_pwskip", 0)) showLock("new");
 
 // ---------- start ----------
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
